@@ -13,6 +13,7 @@ let pressEnter = (env["DJIFLOW_ENTER"] ?? "1") != "0"
 let pasteTimeout = Double(env["DJIFLOW_PASTE_TIMEOUT"] ?? "60") ?? 60
 let soundName = env["DJIFLOW_SOUND"] ?? "Glass"            // macOS system sound; "" = silent
 let enterDelay = Double(env["DJIFLOW_ENTER_DELAY"] ?? "1.2") ?? 1.2   // wait after paste before Return
+let startDelay = Double(env["DJIFLOW_START_DELAY"] ?? "0.3") ?? 0.3   // let the start beep finish before Wispr listens
 let seize = (env["DJIFLOW_SEIZE"] ?? "1") != "0"         // swallow the volume-up so Mac volume doesn't change
 
 func log(_ s: String) { print(ISO8601DateFormatter().string(from: Date()) + " " + s); fflush(stdout) }
@@ -38,21 +39,25 @@ func pressReturn() {
     post(CGEvent(keyboardEventSource: src, virtualKey: 36, keyDown: false))
 }
 
+func isTargetFrontmost() -> Bool {
+    guard let f = NSWorkspace.shared.frontmostApplication else { return false }
+    return f.bundleIdentifier == targetApp || f.localizedName == targetApp
+}
+
 func focusTarget() {
     guard !targetApp.isEmpty else { return }
+    // Fast path: target already in front (the usual case) -> no app switch, no settle wait.
+    if isTargetFrontmost() { log("frontmost: already \(targetApp)"); return }
     // NSRunningApplication.activate() is ignored for background (LaunchAgent) processes on macOS 14+;
     // LaunchServices via `open` reliably brings the app to the front.
     let isBundleId = targetApp.contains(".") && !targetApp.hasSuffix(".app")
     let p = Process(); p.launchPath = "/usr/bin/open"
     p.arguments = isBundleId ? ["-b", targetApp] : ["-a", targetApp]
     try? p.run(); p.waitUntilExit()
-    // wait until it is actually frontmost (max ~2s)
-    for _ in 0..<20 {
-        if let f = NSWorkspace.shared.frontmostApplication, f.bundleIdentifier == targetApp || f.localizedName == targetApp { break }
-        usleep(100_000)
-    }
-    usleep(300_000)
-    log("frontmost: \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?")")
+    // wait until it is actually frontmost (max ~2s), then a short settle so the text field has focus
+    for _ in 0..<40 { if isTargetFrontmost() { break }; usleep(50_000) }
+    usleep(150_000)
+    log("frontmost: \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?") (switched)")
 }
 
 // ---- feedback sounds: start and stop use different system sounds ----
@@ -105,7 +110,11 @@ func onLinkButton() {
         phase = .recording
         play(soundName)
         // run focus + shortcut off the main thread so the beeps aren't blocked; start after the beeps
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.35) { focusTarget(); usleep(150_000); fnSpace() }
+        let t0 = Date()
+        DispatchQueue.global().asyncAfter(deadline: .now() + startDelay) {
+            focusTarget(); fnSpace()
+            log(String(format: "recording after %.2fs", Date().timeIntervalSince(t0)))
+        }
     case .recording:
         log("stop: Fn+Space, waiting for Wispr to finish")
         generation += 1
