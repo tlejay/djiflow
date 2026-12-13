@@ -78,7 +78,9 @@ DJIFlow reads all of its settings from environment variables. `install.sh` write
 |---|---|---|
 | `DJIFLOW_APP` | *(empty)* | Bundle id or app name to bring to the front before dictating. If empty, text goes to the app that's in front. |
 | `DJIFLOW_ENTER` | `1` | `0` pastes only and skips Return |
-| `DJIFLOW_ENTER_DELAY` | `1.2` | Seconds to wait after the paste before pressing Return |
+| `DJIFLOW_ENTER_DELAY` | `0.6` | Seconds to wait after the paste before pressing Return |
+| `DJIFLOW_BUSY_SOUND` | `Tink` | Sound when a press is ignored because Wispr is still transcribing (`""` = silent) |
+| `DJIFLOW_NOPERM_SOUND` | `Basso` | Sound (twice) when Accessibility permission is missing |
 | `DJIFLOW_START_DELAY` | `0.3` | Seconds between the start sound and the Wispr shortcut (keeps the beep out of the transcript) |
 | `DJIFLOW_PASTE_TIMEOUT` | `60` | Maximum seconds to wait for Wispr Flow to finish. If it runs out, Return is skipped. |
 | `DJIFLOW_SOUND` | `Glass` | Start sound: a name from `/System/Library/Sounds` or an absolute file path. Empty means silent. |

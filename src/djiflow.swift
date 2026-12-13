@@ -12,7 +12,7 @@ let targetApp = env["DJIFLOW_APP"] ?? ""                 // bundle id or app nam
 let pressEnter = (env["DJIFLOW_ENTER"] ?? "1") != "0"
 let pasteTimeout = Double(env["DJIFLOW_PASTE_TIMEOUT"] ?? "60") ?? 60
 let soundName = env["DJIFLOW_SOUND"] ?? "Glass"            // macOS system sound; "" = silent
-let enterDelay = Double(env["DJIFLOW_ENTER_DELAY"] ?? "1.2") ?? 1.2   // wait after paste before Return
+let enterDelay = Double(env["DJIFLOW_ENTER_DELAY"] ?? "0.6") ?? 0.6   // wait after paste before Return
 let startDelay = Double(env["DJIFLOW_START_DELAY"] ?? "0.3") ?? 0.3   // let the start beep finish before Wispr listens
 let seize = (env["DJIFLOW_SEIZE"] ?? "1") != "0"         // swallow the volume-up so Mac volume doesn't change
 
@@ -61,6 +61,8 @@ func focusTarget() {
 }
 
 // ---- feedback sounds: start and stop use different system sounds ----
+let busySoundName = env["DJIFLOW_BUSY_SOUND"] ?? "Tink"     // press ignored while Wispr is still transcribing
+let noPermSoundName = env["DJIFLOW_NOPERM_SOUND"] ?? "Basso" // Accessibility permission missing: keys can't be sent
 let stopSoundName = env["DJIFLOW_STOP_SOUND"] ?? "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/SentMessage.caf"
 var playing: [NSSound] = []   // keep references alive while playing
 func play(_ name: String, times: Int = 1) {
@@ -96,14 +98,22 @@ func wisprFormattedSince(_ row: Int) -> Bool {
     (Int(sqlite("select count(*) from History where rowid > \(row) and status = 'formatted';")) ?? 0) > 0
 }
 var lastPress = Date.distantPast
+var recordStart = Date()
 
 func onLinkButton() {
     if Date().timeIntervalSince(lastPress) < 0.6 { return }   // debounce
     lastPress = Date()
+    // Without Accessibility the synthetic keys are dropped silently: warn instead of pretending to work.
+    if !AXIsProcessTrusted() {
+        log("press ignored: Accessibility permission missing (System Settings > Privacy & Security > Accessibility)")
+        play(noPermSoundName, times: 2)
+        return
+    }
     switch phase {
     case .finishing:
         // Wispr is still transcribing: never start a new take here (that used to swallow the Return)
         log("press ignored: still waiting for Wispr to paste")
+        play(busySoundName)
     case .idle:
         log("start: focus + Fn+Space")
         generation += 1
@@ -111,12 +121,14 @@ func onLinkButton() {
         play(soundName)
         // run focus + shortcut off the main thread so the beeps aren't blocked; start after the beeps
         let t0 = Date()
+        recordStart = t0
         DispatchQueue.global().asyncAfter(deadline: .now() + startDelay) {
             focusTarget(); fnSpace()
             log(String(format: "recording after %.2fs", Date().timeIntervalSince(t0)))
         }
     case .recording:
-        log("stop: Fn+Space, waiting for Wispr to finish")
+        let spoke = String(format: "%.1f", Date().timeIntervalSince(recordStart))
+        log("stop: Fn+Space after speaking \(spoke)s, waiting for Wispr to finish")
         generation += 1
         let gen = generation
         let before = NSPasteboard.general.changeCount
@@ -135,14 +147,14 @@ func onLinkButton() {
             }
             let waited = String(format: "%.1f", Date().timeIntervalSince(started))
             if reason.isEmpty {
-                DispatchQueue.main.async { if gen == generation { phase = .idle }; log("no finish signal after \(waited)s, skip Return") }
+                DispatchQueue.main.async { if gen == generation { phase = .idle }; log("no finish signal after \(waited)s (spoke \(spoke)s), skip Return") }
                 return
             }
             usleep(useconds_t(enterDelay * 1_000_000))
             DispatchQueue.main.async {
                 guard gen == generation else { return }
                 pressReturn(); phase = .idle
-                log("done (\(reason) after \(waited)s) -> Return +\(enterDelay)s")
+                log("done (\(reason) after \(waited)s, spoke \(spoke)s) -> Return +\(enterDelay)s")
             }
         }
     }
@@ -164,4 +176,5 @@ if r != kIOReturnSuccess && seize {
     r = IOHIDManagerOpen(mgr, IOOptionBits(kIOHIDOptionsTypeNone))
 }
 log("djiflow ready (open=\(r), seize=\(seize), app='\(targetApp)', enter=\(pressEnter)). Accessibility trusted: \(AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary))")
+if !AXIsProcessTrusted() { play(noPermSoundName, times: 2) }
 CFRunLoopRun()

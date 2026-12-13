@@ -16,7 +16,7 @@ Repo สาธารณะ: https://github.com/tlejay/djiflow — **public** ร
 
 ## เครื่อง Tle
 - ตั้ง `DJIFLOW_APP=com.hnc.Discord` — Tle เปิด Discord ค้างไว้ที่ห้องแชทเป้าหมายเอง (โปรแกรมไม่ค้นหาห้อง)
-- เสียง: เริ่ม = Glass · หยุด = `SentMessage.caf` (Tle เลือกเอง 6 ธ.ค.)
+- เสียง: เริ่ม = Glass · หยุด = `SentMessage.caf` (Tle เลือกเอง 6 ธ.ค.) · ยังไม่ว่าง = Tink · สิทธิ์หลุด = Basso 2 ครั้ง (14 ธ.ค.)
 
 ## บทเรียน
 - ห้ามรันจาก session ของ Claude ตรง ๆ — process ตายตอน session รีสตาร์ท → ใช้ LaunchAgent เท่านั้น
